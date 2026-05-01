@@ -1,0 +1,163 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ChatType {
+  DIRECT
+  GROUP
+}
+
+enum MemberRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum FeedbackRating {
+  UP
+  DOWN
+}
+
+model User {
+  id              String    @id @default(uuid()) @db.Uuid
+  email           String    @unique
+  username        String    @unique
+  passwordHash    String    @map("password_hash")
+  primaryLanguage String    @default("en") @map("primary_language") @db.VarChar(10)
+  avatarUrl       String?   @map("avatar_url")
+  lastSeenAt      DateTime? @map("last_seen_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  createdChats         Chat[]                @relation("CreatedBy")
+  chatMembers          ChatMember[]
+  messages             Message[]
+  reactions            MessageReaction[]
+  deliveries           MessageDelivery[]
+  translationFeedbacks TranslationFeedback[]
+
+  @@map("users")
+}
+
+model Chat {
+  id          String   @id @default(uuid()) @db.Uuid
+  type        ChatType
+  name        String?  @db.VarChar(100)
+  createdById String?  @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  createdBy User?        @relation("CreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  members   ChatMember[]
+  messages  Message[]
+
+  @@map("chats")
+}
+
+model ChatMember {
+  id                String     @id @default(uuid()) @db.Uuid
+  chatId            String     @map("chat_id") @db.Uuid
+  userId            String     @map("user_id") @db.Uuid
+  role              MemberRole @default(MEMBER)
+  joinedAt          DateTime   @default(now()) @map("joined_at")
+  lastReadMessageId String?    @map("last_read_message_id") @db.Uuid
+
+  chat            Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastReadMessage Message? @relation("LastReadBy", fields: [lastReadMessageId], references: [id], onDelete: SetNull)
+
+  @@unique([chatId, userId])
+  @@index([userId])
+  @@map("chat_members")
+}
+
+model Message {
+  id             String    @id @default(uuid()) @db.Uuid
+  chatId         String    @map("chat_id") @db.Uuid
+  senderId       String?   @map("sender_id") @db.Uuid
+  parentId       String?   @map("parent_id") @db.Uuid
+  content        String
+  sourceLanguage String    @map("source_language") @db.VarChar(10)
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  editedAt       DateTime? @map("edited_at")
+  deletedAt      DateTime? @map("deleted_at")
+
+  chat         Chat              @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  sender       User?             @relation(fields: [senderId], references: [id], onDelete: SetNull)
+  parent       Message?          @relation("MessageReplies", fields: [parentId], references: [id], onDelete: SetNull)
+  replies      Message[]         @relation("MessageReplies")
+  translations Translation[]
+  reactions    MessageReaction[]
+  deliveries   MessageDelivery[]
+  lastReadBy   ChatMember[]      @relation("LastReadBy")
+
+  @@index([chatId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([chatId, parentId])
+  @@map("messages")
+}
+
+model Translation {
+  id                String   @id @default(uuid()) @db.Uuid
+  messageId         String   @map("message_id") @db.Uuid
+  targetLanguage    String   @map("target_language") @db.VarChar(10)
+  translatedContent String   @map("translated_content")
+  provider          String   @db.VarChar(32)
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  message  Message               @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  feedback TranslationFeedback[]
+
+  @@unique([messageId, targetLanguage])
+  @@map("translations")
+}
+
+model MessageReaction {
+  id        String   @id @default(uuid()) @db.Uuid
+  messageId String   @map("message_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  emoji     String   @db.VarChar(16)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId, emoji])
+  @@index([messageId])
+  @@map("message_reactions")
+}
+
+model MessageDelivery {
+  id          String   @id @default(uuid()) @db.Uuid
+  messageId   String   @map("message_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  deliveredAt DateTime @default(now()) @map("delivered_at")
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId])
+  @@index([messageId])
+  @@map("message_deliveries")
+}
+
+model TranslationFeedback {
+  id            String         @id @default(uuid()) @db.Uuid
+  translationId String         @map("translation_id") @db.Uuid
+  userId        String         @map("user_id") @db.Uuid
+  rating        FeedbackRating
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  translation Translation @relation(fields: [translationId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([translationId, userId])
+  @@index([translationId])
+  @@map("translation_feedback")
+}

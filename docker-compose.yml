@@ -1,0 +1,36 @@
+version: "3.9"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: polyglot-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-polyglot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-polyglot}
+      POSTGRES_DB: ${POSTGRES_DB:-polyglot}
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-polyglot}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  libretranslate:
+    image: libretranslate/libretranslate:latest
+    container_name: polyglot-libretranslate
+    restart: unless-stopped
+    environment:
+      LT_LOAD_ONLY: "en,uk,pl,de,fr,es,it,ru"
+      LT_DISABLE_WEB_UI: "false"
+    ports:
+      - "5000:5000"
+    volumes:
+      - libretranslate_data:/home/libretranslate/.local
+
+volumes:
+  postgres_data:
+  libretranslate_data:
